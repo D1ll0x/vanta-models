@@ -19,6 +19,10 @@ main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 
 .card b { font: italic 24px/1.1 Georgia, serif; display: block; }
 .card span { display: block; color: #9aa0aa; font-size: 12px; margin-top: 4px; }
 #err { color: #ff8d7a; }
+.card { cursor: pointer; } .card:hover { border-color: #565d68; } .card[aria-selected=true] { border-color: #ece9df; outline: 1px solid #ece9df; }
+#big { position: fixed; inset: 0; z-index: 5; background: #000d; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; }
+#big[hidden] { display: none; } #big canvas, #big iframe { width: min(88vw, 78vh); aspect-ratio: 1; border: 0; background: #000; }
+#big b { font: italic 26px Georgia, serif; } #big span { color: #9aa0aa; font-size: 12px; }
 </style>
 </head>
 <body>
@@ -29,6 +33,7 @@ main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 
 </header>
 <p id="err" hidden></p>
 <main id="grid"></main>
+<div id="big" hidden><div class="row"><b id="bigName"></b><button id="bigClose">clear selection (Esc)</button></div><div id="bigView"></div><span id="bigAbout"></span></div>
 <script type="module">
 // Reads models/manifest.json and shows every model. Types:
 //   pack: a JS module exporting MODELS = { key: { name, about, draw(ctx, S) } }
@@ -46,12 +51,28 @@ function mark() {
   for (const b of document.querySelectorAll('[data-a]')) b.setAttribute('aria-pressed', b.dataset.a === who);
   for (const c of document.querySelectorAll('[data-author]')) c.hidden = who !== 'all' && c.dataset.author !== who;
 }
-function card(author, name, about) {
-  const c = make('div', { className: 'card' }, $('grid')); c.dataset.author = author;
+// Selecting: click a card to preview it big (URL becomes #<key>), click it / the backdrop / Esc to clear.
+let sel = null, bigTile = null;
+function select(c) {
+  if (sel) sel.setAttribute('aria-selected', 'false');
+  sel = c && c !== sel ? c : null; bigTile = null; $('bigView').textContent = '';
+  $('big').hidden = !sel; history.replaceState(null, '', sel ? '#' + sel.dataset.key : location.pathname + location.search);
+  if (!sel) return;
+  sel.setAttribute('aria-selected', 'true'); $('bigName').textContent = sel.dataset.name; $('bigAbout').textContent = sel.dataset.about;
+  if (sel.page) make('iframe', { src: sel.page, sandbox: 'allow-scripts', title: sel.dataset.name }, $('bigView'));
+  else { const cv = make('canvas', { width: 720, height: 720 }, $('bigView')); bigTile = { m: sel.model, ctx: cv.getContext('2d'), feel: mood() }; }
+}
+$('bigClose').onclick = () => select(null);
+$('big').onclick = e => { if (e.target === $('big')) select(null); };
+addEventListener('keydown', e => { if (e.key === 'Escape') select(null); });
+function card(author, name, about, key) {
+  const c = make('div', { className: 'card', tabIndex: 0 }, $('grid')); c.dataset.author = author;
+  Object.assign(c.dataset, { key, name, about: `${about || ''} · by ${author}` }); c.setAttribute('aria-selected', 'false');
+  c.onclick = () => select(c); c.onkeydown = e => { if (e.key === 'Enter') select(c); };
   return { c, after: () => { make('b', { textContent: name }, c); make('span', { textContent: `${about || ''} · by ${author}` }, c); } };
 }
-function drawTile(author, m) {
-  const { c, after } = card(author, m.name, m.about);
+function drawTile(author, m, key) {
+  const { c, after } = card(author, m.name, m.about, key); c.model = m;
   const cv = make('canvas', { width: 360, height: 360 }, c); after();
   const t = { m, ctx: cv.getContext('2d'), feel: mood(), seen: true };
   new IntersectionObserver(e => { t.seen = e.at(-1).isIntersecting; }).observe(cv);
@@ -66,17 +87,18 @@ for (const e of list) {
   const base = `models/${e.id}/`;
   try {
     if (e.type === 'page') {
-      const { c, after } = card(e.author, e.name, e.about);
-      make('iframe', { src: base + e.entry, loading: 'lazy', sandbox: 'allow-scripts', title: e.name }, c); after();
+      const { c, after } = card(e.author, e.name, e.about, e.id); c.page = base + e.entry;
+      make('iframe', { src: base + e.entry, loading: 'lazy', sandbox: 'allow-scripts', title: e.name, style: 'pointer-events:none' }, c); after();
     } else {
       const mod = await import('./' + base + e.entry);
       const models = e.type === 'pack' ? mod.MODELS : { [e.id]: mod.default };
       make('h2', { textContent: `${e.name} (${e.author})` }, $('grid')).dataset.author = e.author;
-      for (const m of Object.values(models)) drawTile(e.author, m);
+      for (const [k, m] of Object.entries(models)) drawTile(e.author, m, e.type === 'pack' ? `${e.id}/${k}` : e.id);
     }
   } catch (err) { $('err').hidden = false; $('err').textContent += `${e.id}: ${err.message}  `; }
 }
 mark();
+if (location.hash) { const k = decodeURIComponent(location.hash.slice(1)); const c = [...document.querySelectorAll('.card')].find(c => c.dataset.key === k); if (c) select(c); }
 
 let last = 0;
 const frame = now => {
@@ -90,6 +112,9 @@ const frame = now => {
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 360, 360); ctx.setTransform(1.05, 0, 0, 1.05, 180, 180);
     ctx.save(); try { m.draw(ctx, S); } catch {} ctx.restore();
   }
+  if (bigTile) { const { m, ctx, feel } = bigTile, S = feel(dt, s, null);
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 720, 720); ctx.setTransform(2.1, 0, 0, 2.1, 360, 360);
+    ctx.save(); try { m.draw(ctx, S); } catch {} ctx.restore(); }
 };
 requestAnimationFrame(frame);
 </script>

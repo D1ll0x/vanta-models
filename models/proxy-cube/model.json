@@ -1,9 +1,9 @@
 {
   "id": "proxy-cube",
-  "type": "page",
+  "type": "draw",
   "name": "Proxy cube",
   "author": "Dillon",
-  "about": "Proxy's cooler-screen blob with four drops (canvas port of vanta_cube.py)",
-  "entry": "index.html",
+  "about": "Proxy's cooler-screen blob with four drops, as on the Kraken LCD (port of vanta_cube.py)",
+  "entry": "proxy.js",
   "preview": "preview.gif"
 }
