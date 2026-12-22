@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared models</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #0a0c0f; color: #ece9df; font: 14px/1.45 ui-monospace, monospace; padding: 20px clamp(14px, 3vw, 40px) 40px; }
+header { position: sticky; top: 0; z-index: 2; background: #0a0c0f; display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; padding: 8px 0 14px; border-bottom: 1px solid #23272e; margin-bottom: 18px; }
+h1 { font: italic 30px/1 Georgia, serif; margin: 0 auto 0 0; }
+h2 { font: italic 22px/1 Georgia, serif; margin: 18px 0 0; grid-column: 1 / -1; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; }
+button { font: inherit; color: inherit; background: none; border: 1px solid #2b3038; cursor: pointer; padding: 6px 11px; font-size: 12px; }
+button[aria-pressed=true] { background: #ece9df; color: #0a0c0f; }
+main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 12px; }
+.card { border: 1px solid #2b3038; padding: 0 14px 14px; }
+.card canvas, .card iframe, .card img { display: block; width: 100%; aspect-ratio: 1; border: 0; background: #000; }
+.card b { font: italic 24px/1.1 Georgia, serif; display: block; }
+.card span { display: block; color: #9aa0aa; font-size: 12px; margin-top: 4px; }
+#err { color: #ff8d7a; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Shared models</h1>
+  <div class="row" id="states"></div>
+  <div class="row" id="authors"></div>
+</header>
+<p id="err" hidden></p>
+<main id="grid"></main>
+<script type="module">
+// Reads models/manifest.json and shows every model. Types:
+//   pack: a JS module exporting MODELS = { key: { name, about, draw(ctx, S) } }
+//   draw: a JS module exporting default { name, about, draw(ctx, S) }
+//   page: a standalone HTML page, shown in a sandboxed iframe
+import { mood } from './lib/runtime.js';
+const $ = id => document.getElementById(id), make = (t, p, to) => to.appendChild(Object.assign(document.createElement(t), p));
+const STATES = { auto: 'Mix', idle: 'Idle', listening: 'Listening', thinking: 'Thinking', talking: 'Talking' };
+let state = 'auto', who = 'all';
+const tiles = [];
+
+for (const [k, n] of Object.entries(STATES)) { const b = make('button', { textContent: n, onclick: () => { state = k; mark(); } }, $('states')); b.dataset.s = k; }
+function mark() {
+  for (const b of document.querySelectorAll('[data-s]')) b.setAttribute('aria-pressed', b.dataset.s === state);
+  for (const b of document.querySelectorAll('[data-a]')) b.setAttribute('aria-pressed', b.dataset.a === who);
+  for (const c of document.querySelectorAll('[data-author]')) c.hidden = who !== 'all' && c.dataset.author !== who;
+}
+function card(author, name, about) {
+  const c = make('div', { className: 'card' }, $('grid')); c.dataset.author = author;
+  return { c, after: () => { make('b', { textContent: name }, c); make('span', { textContent: `${about || ''} · by ${author}` }, c); } };
+}
+function drawTile(author, m) {
+  const { c, after } = card(author, m.name, m.about);
+  const cv = make('canvas', { width: 360, height: 360 }, c); after();
+  const t = { m, ctx: cv.getContext('2d'), feel: mood(), seen: true };
+  new IntersectionObserver(e => { t.seen = e.at(-1).isIntersecting; }).observe(cv);
+  tiles.push(t);
+}
+
+const list = (await fetch('models/manifest.json', { cache: 'no-cache' }).then(r => r.json())).models;
+const authors = ['all', ...new Set(list.map(m => m.author))];
+for (const a of authors) { const b = make('button', { textContent: a, onclick: () => { who = a; mark(); } }, $('authors')); b.dataset.a = a; }
+
+for (const e of list) {
+  const base = `models/${e.id}/`;
+  try {
+    if (e.type === 'page') {
+      const { c, after } = card(e.author, e.name, e.about);
+      make('iframe', { src: base + e.entry, loading: 'lazy', sandbox: 'allow-scripts', title: e.name }, c); after();
+    } else {
+      const mod = await import('./' + base + e.entry);
+      const models = e.type === 'pack' ? mod.MODELS : { [e.id]: mod.default };
+      make('h2', { textContent: `${e.name} (${e.author})` }, $('grid')).dataset.author = e.author;
+      for (const m of Object.values(models)) drawTile(e.author, m);
+    }
+  } catch (err) { $('err').hidden = false; $('err').textContent += `${e.id}: ${err.message}  `; }
+}
+mark();
+
+let last = 0;
+const frame = now => {
+  requestAnimationFrame(frame);
+  if (now - last < 1000 / 30 - 4) return;
+  const dt = last ? Math.min(0.1, (now - last) / 1000) : 0; last = now;
+  const s = state === 'auto' ? ['idle', 'listening', 'thinking', 'talking'][Math.floor(now / 3500) % 4] : state;
+  for (const { m, ctx, feel, seen } of tiles) {
+    const S = feel(dt, s, null);
+    if (!seen || ctx.canvas.closest('[hidden]')) continue;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 360, 360); ctx.setTransform(1.05, 0, 0, 1.05, 180, 180);
+    ctx.save(); try { m.draw(ctx, S); } catch {} ctx.restore();
+  }
+};
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

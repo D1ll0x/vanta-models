@@ -1,0 +1,16 @@
+# never commit
+*.onnx
+*.bin
+*.bak*
+*.orig*
+*.pre-*
+__pycache__/
+*.pyc
+settings.json
+azure_speech.json
+steam.json
+claude_login*/
+.env
+*.key
+# big files: GitHub rejects files over 100 MB
+*.zip

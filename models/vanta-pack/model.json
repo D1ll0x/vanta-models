@@ -1,0 +1,8 @@
+{
+  "id": "vanta-pack",
+  "type": "pack",
+  "name": "Vanta models",
+  "author": "Kyara",
+  "about": "Kyara's 35 Vanta looks (2D canvas + WebGL), from Backdrop/web/js/vanta-*.js",
+  "entry": "vanta-models.js"
+}

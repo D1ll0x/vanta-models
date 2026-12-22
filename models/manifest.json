@@ -1,0 +1,7 @@
+{
+  "generated": "by tools/make-manifest.mjs (GitHub Action) - do not edit by hand",
+  "models": [
+    { "id": "proxy-cube", "type": "page", "name": "Proxy cube", "author": "Dillon", "about": "Proxy's cooler-screen blob with four drops (canvas port of vanta_cube.py)", "entry": "index.html", "preview": "preview.gif" },
+    { "id": "vanta-pack", "type": "pack", "name": "Vanta models", "author": "Kyara", "about": "Kyara's 35 Vanta looks (2D canvas + WebGL), from Backdrop/web/js/vanta-*.js", "entry": "vanta-models.js" }
+  ]
+}

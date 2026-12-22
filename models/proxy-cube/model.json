@@ -1,0 +1,9 @@
+{
+  "id": "proxy-cube",
+  "type": "page",
+  "name": "Proxy cube",
+  "author": "Dillon",
+  "about": "Proxy's cooler-screen blob with four drops (canvas port of vanta_cube.py)",
+  "entry": "index.html",
+  "preview": "preview.gif"
+}
